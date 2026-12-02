@@ -283,10 +283,12 @@ static void process_ra(struct Interface *iface, unsigned char *msg, int len, str
 			int valid = ntohl(pinfo->nd_opt_pi_valid_time);
 
 			struct AdvPrefix *prefix = iface->AdvPrefixList;
+			struct in6_addr pinfo_prefix;
+			memcpy(&pinfo_prefix, &pinfo->nd_opt_pi_prefix, sizeof(pinfo_prefix));
 			while (prefix) {
 				char prefix_str[INET6_ADDRSTRLEN];
 				if ((prefix->PrefixLen == pinfo->nd_opt_pi_prefix_len) &&
-				    addr_match(&prefix->Prefix, &pinfo->nd_opt_pi_prefix, prefix->PrefixLen)) {
+				    addr_match(&prefix->Prefix, &pinfo_prefix, prefix->PrefixLen)) {
 					addrtostr(&prefix->Prefix, prefix_str, sizeof(prefix_str));
 
 					if (!prefix->DecrementLifetimesFlag && valid != prefix->AdvValidLifetime) {
