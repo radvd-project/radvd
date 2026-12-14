@@ -265,6 +265,53 @@ START_TEST(test_cfg_removal_with_sighup)
 }
 END_TEST
 
+/* Parse text as the contents of a configuration file. */
+static struct Interface *readin_config_text(char const *text)
+{
+	char path[] = "/tmp/radvd-check-XXXXXX";
+	int fd = mkstemp(path);
+	ck_assert_int_ne(-1, fd);
+	ck_assert_int_eq(strlen(text), writen(fd, text, strlen(text)));
+	close(fd);
+
+	struct Interface *tmpIface = readin_config(path);
+	unlink(path);
+	return tmpIface;
+}
+
+static char const *const numbers_too_large[] = {
+    "interface eth0 { AdvDefaultLifetime 65536; };",
+    /* 2^32 - 1 used to wrap to -1, which means "not set" */
+    "interface eth0 { AdvDefaultLifetime 4294967295; };",
+    "interface eth0 { AdvCurHopLimit 256; };",
+    "interface eth0 { HomeAgentPreference 65536; };",
+    "interface eth0 { HomeAgentLifetime 4294967295; };",
+};
+
+START_TEST(test_number_too_large)
+{
+	struct Interface *tmpIface = readin_config_text(numbers_too_large[_i]);
+	ck_assert_msg(!tmpIface, "accepted: %s", numbers_too_large[_i]);
+}
+END_TEST
+
+START_TEST(test_number_largest)
+{
+	struct Interface *tmpIface = readin_config_text("interface eth0 {\n"
+							"\tAdvDefaultLifetime 65535;\n"
+							"\tAdvCurHopLimit 255;\n"
+							"\tHomeAgentPreference 65535;\n"
+							"\tHomeAgentLifetime 65535;\n"
+							"};\n");
+	ck_assert(tmpIface);
+	ck_assert_int_eq(65535, tmpIface->ra_header_info.AdvDefaultLifetime);
+	ck_assert_int_eq(255, tmpIface->ra_header_info.AdvCurHopLimit);
+	ck_assert_int_eq(65535, tmpIface->mipv6.HomeAgentPreference);
+	ck_assert_int_eq(65535, tmpIface->mipv6.HomeAgentLifetime);
+	free_ifaces(tmpIface);
+}
+END_TEST
+
 Suite *util_suite(void)
 {
 	TCase *tc_safe_buffer = tcase_create("safe_buffer");
@@ -296,6 +343,10 @@ Suite *util_suite(void)
 	tcase_add_test(tc_misc, test_rand_between);
 	tcase_add_test(tc_misc, test_cfg_removal_with_sighup);
 
+	TCase *tc_config = tcase_create("config");
+	tcase_add_loop_test(tc_config, test_number_too_large, 0, sizeof(numbers_too_large) / sizeof(numbers_too_large[0]));
+	tcase_add_test(tc_config, test_number_largest);
+
 	Suite *s = suite_create("util");
 	suite_add_tcase(s, tc_safe_buffer);
 	suite_add_tcase(s, tc_safe_buffer_list);
@@ -303,6 +354,7 @@ Suite *util_suite(void)
 	suite_add_tcase(s, tc_ion);
 	suite_add_tcase(s, tc_presence);
 	suite_add_tcase(s, tc_misc);
+	suite_add_tcase(s, tc_config);
 
 	return s;
 }

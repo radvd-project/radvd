@@ -326,6 +326,11 @@ ifaceval	: T_MinRtrAdvInterval NUMBER ';'
 		}
 		| T_AdvDefaultLifetime NUMBER ';'
 		{
+			if ($2 > UINT16_MAX) {
+				flog(LOG_ERR, "AdvDefaultLifetime must be a 16-bit number, "
+					"got %u at %s, line %d", $2, filename, num_lines);
+				ABORT;
+			}
 			iface->ra_header_info.AdvDefaultLifetime = $2;
 		}
 		| T_AdvDefaultPreference SIGNEDNUMBER ';'
@@ -334,6 +339,11 @@ ifaceval	: T_MinRtrAdvInterval NUMBER ';'
 		}
 		| T_AdvCurHopLimit NUMBER ';'
 		{
+			if ($2 > UINT8_MAX) {
+				flog(LOG_ERR, "AdvCurHopLimit must be an 8-bit number, "
+					"got %u at %s, line %d", $2, filename, num_lines);
+				ABORT;
+			}
 			iface->ra_header_info.AdvCurHopLimit = $2;
 		}
 		| T_RemoveAdvOnExit SWITCH ';'
@@ -358,10 +368,20 @@ ifaceval	: T_MinRtrAdvInterval NUMBER ';'
 		}
 		| T_HomeAgentPreference NUMBER ';'
 		{
+			if ($2 > UINT16_MAX) {
+				flog(LOG_ERR, "HomeAgentPreference must be a 16-bit number, "
+					"got %u at %s, line %d", $2, filename, num_lines);
+				ABORT;
+			}
 			iface->mipv6.HomeAgentPreference = $2;
 		}
 		| T_HomeAgentLifetime NUMBER ';'
 		{
+			if ($2 > UINT16_MAX) {
+				flog(LOG_ERR, "HomeAgentLifetime must be a 16-bit number, "
+					"got %u at %s, line %d", $2, filename, num_lines);
+				ABORT;
+			}
 			iface->mipv6.HomeAgentLifetime = $2;
 		}
 		| T_AdvSNACRouterFlag SWITCH ';'
