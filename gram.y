@@ -222,6 +222,7 @@ ifacehead	: T_INTERFACE name
 				{
 					flog(LOG_ERR, "duplicate interface "
 						"definition for %s", $2);
+					iface = NULL;
 					ABORT;
 				}
 				iface = iface->next;
@@ -1450,6 +1451,11 @@ static void cleanup(void)
 		free(abro);
 		abro = 0;
 	}
+
+	if (nat64prefix) {
+		free(nat64prefix);
+		nat64prefix = 0;
+	}
 }
 
 struct Interface * readin_config(char const *path)
@@ -1463,8 +1469,8 @@ struct Interface * readin_config(char const *path)
 
 		yyset_in(in);
 		if (yyparse() != 0) {
-			free_ifaces(iface);
-			iface = 0;
+			cleanup();
+			free_ifaces(IfaceList);
 			IfaceList = 0;
 		} else {
 			dlog(LOG_DEBUG, 1, "config file, %s, syntax ok", path);
