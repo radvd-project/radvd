@@ -1157,7 +1157,7 @@ static int send_ra(int sock, struct Interface *iface, struct in6_addr const *des
 		safe_buffer_append(sb, ra_hdr->buffer, ra_hdr->used);
 		// Copy in as many RA options as we can fit.
 		while (NULL != cur) {
-			if (sb->used == 0) {
+			if (cur->sb->used == 0) {
 				dlog(LOG_DEBUG, 5, "send_ra: Saw empty buffer!");
 				cur = cur->next;
 				continue;
