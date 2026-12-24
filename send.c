@@ -230,7 +230,7 @@ static void add_ra_header(struct safe_buffer *sb, struct ra_header_info const *r
 	radvert.nd_ra_flags_reserved |= (ra_header_info->AdvSNACRouterFlag) ? ND_RA_FLAG_SNAC_ROUTER : 0;
 
 	radvert.nd_ra_router_lifetime = cease_adv ? 0 : htons(ra_header_info->AdvDefaultLifetime);
-	radvert.nd_ra_flags_reserved |= (ra_header_info->AdvDefaultPreference << ND_OPT_RI_PRF_SHIFT) & ND_OPT_RI_PRF_MASK;
+	radvert.nd_ra_flags_reserved |= ((unsigned int)ra_header_info->AdvDefaultPreference << ND_OPT_RI_PRF_SHIFT) & ND_OPT_RI_PRF_MASK;
 
 	radvert.nd_ra_reachable = htonl(ra_header_info->AdvReachableTime);
 	radvert.nd_ra_retransmit = htonl(ra_header_info->AdvRetransTimer);
@@ -650,7 +650,7 @@ static struct safe_buffer_list *add_ra_options_route(struct safe_buffer_list *sb
 		}
 		rinfo.nd_opt_ri_prefix_len = route->PrefixLen;
 
-		rinfo.nd_opt_ri_flags_reserved = (route->AdvRoutePreference << ND_OPT_RI_PRF_SHIFT) & ND_OPT_RI_PRF_MASK;
+		rinfo.nd_opt_ri_flags_reserved = ((unsigned int)route->AdvRoutePreference << ND_OPT_RI_PRF_SHIFT) & ND_OPT_RI_PRF_MASK;
 		if (cease_adv && route->RemoveRouteFlag) {
 			rinfo.nd_opt_ri_lifetime = 0;
 		} else {
