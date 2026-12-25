@@ -551,8 +551,9 @@ static void print_ff(unsigned char *msg, int len, struct sockaddr_in6 *addr, int
 					if (suffix[0] == '\0')
 						continue;
 
-					printf(" ");
-					print_sanitized(suffix, strlen(suffix));
+					char suffix_str[4 * sizeof(suffix)];
+					nametostr(suffix, suffix_str, sizeof(suffix_str));
+					printf(" %s", suffix_str);
 
 					suffix[0] = '\0';
 					continue;
@@ -598,7 +599,9 @@ static void print_ff(unsigned char *msg, int len, struct sockaddr_in6 *addr, int
 
 			uint32_t lifetime = get_be32(opt_str + 4);
 
-			printf("\n\tDNR %s\n\t{\n", adn);
+			char adn_str[4 * sizeof(adn)];
+			nametostr(adn, adn_str, sizeof(adn_str));
+			printf("\n\tDNR %s\n\t{\n", adn_str);
 			printf("\t\tAdvDNRPriority %hu;\n", get_be16(opt_str + 2));
 			/* as AdvDNRLifetime may depend on MaxRtrAdvInterval, it could change */
 			if (lifetime == 0xffffffff)
@@ -642,8 +645,11 @@ static void print_ff(unsigned char *msg, int len, struct sockaddr_in6 *addr, int
 					switch (key) {
 					case DNR_SVCPARAM_KEY_ALPN: { /* RFC 9460 §7.1 */
 						char alpn[256];
-						if (join_prefixed(val, vlen, ',', alpn, sizeof(alpn)) && alpn[0])
-							printf("\t\tAdvDNRSvcAlpn \"%s\";\n", alpn);
+						if (join_prefixed(val, vlen, ',', alpn, sizeof(alpn)) && alpn[0]) {
+							printf("\t\tAdvDNRSvcAlpn \"");
+							print_sanitized(alpn, strlen(alpn));
+							printf("\";\n");
+						}
 						break;
 					}
 					case DNR_SVCPARAM_KEY_PORT: /* RFC 9460 §7.2 */
@@ -651,7 +657,9 @@ static void print_ff(unsigned char *msg, int len, struct sockaddr_in6 *addr, int
 							printf("\t\tAdvDNRSvcPort %hu;\n", get_be16(val));
 						break;
 					case DNR_SVCPARAM_KEY_DOHPATH: /* RFC 9461 §5.1 */
-						printf("\t\tAdvDNRSvcDohpath \"%.*s\";\n", vlen, (const char *)val);
+						printf("\t\tAdvDNRSvcDohpath \"");
+						print_sanitized((char const *)val, vlen);
+						printf("\";\n");
 						break;
 					default:
 						printf("\t\t# Unsupported SvcParamKey %d (%d bytes)\n", key, vlen);
