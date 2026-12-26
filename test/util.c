@@ -124,6 +124,34 @@ START_TEST(test_addrtostr_overflow)
 }
 END_TEST
 
+START_TEST(test_nametostr)
+{
+	char buffer[64] = {""};
+
+	nametostr("_dns.example-1.com", buffer, sizeof(buffer));
+	ck_assert_str_eq(buffer, "_dns.example-1.com");
+
+	nametostr("a;}\n\x1b[2J \"\\\xff", buffer, sizeof(buffer));
+	ck_assert_str_eq(buffer, "a\\x3b\\x7d\\x0a\\x1b\\x5b2J\\x20\\x22\\x5c\\xff");
+}
+END_TEST
+
+START_TEST(test_nametostr_overflow)
+{
+	char buffer[8];
+
+	/* an escape that does not fit is left out, not cut in half */
+	nametostr("abcd\n", buffer, sizeof(buffer));
+	ck_assert_str_eq(buffer, "abcd");
+
+	nametostr("abc\nd", buffer, sizeof(buffer));
+	ck_assert_str_eq(buffer, "abc\\x0a");
+
+	nametostr("abcdefgh", buffer, sizeof(buffer));
+	ck_assert_str_eq(buffer, "abcdefg");
+}
+END_TEST
+
 START_TEST(test_strdupf)
 {
 	char *str = strdupf("%d %s %zu %c %% char", 1234, "str", (size_t)10, 'c');
@@ -281,6 +309,8 @@ Suite *util_suite(void)
 	TCase *tc_str = tcase_create("str");
 	tcase_add_test(tc_str, test_addrtostr);
 	tcase_add_test(tc_str, test_addrtostr_overflow);
+	tcase_add_test(tc_str, test_nametostr);
+	tcase_add_test(tc_str, test_nametostr_overflow);
 	tcase_add_test(tc_str, test_strdupf);
 
 	TCase *tc_ion = tcase_create("ion");

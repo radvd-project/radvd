@@ -16,6 +16,8 @@
 #include "includes.h"
 #include "radvd.h"
 
+#include <ctype.h>
+
 #ifdef UNIT_TEST
 #include "test/util.c"
 #endif
@@ -185,6 +187,32 @@ void addrtostr(struct in6_addr const *addr, char *str, size_t str_size)
 		strncpy(str, "[invalid address]", str_size);
 		str[str_size - 1] = '\0';
 	}
+}
+
+/*
+ * Copy a domain name taken from a received option, writing anything that is not
+ * a letter, digit, '-', '_' or '.' as \xHH. The result is safe to log, and safe
+ * to print unquoted in radvd.conf syntax, where ';', '}' or a newline would end
+ * the statement. This assumes that dst_size > 0
+ */
+void nametostr(char const *name, char *dst, size_t dst_size)
+{
+	size_t used = 0;
+
+	for (; *name; name++) {
+		unsigned char const c = (unsigned char)*name;
+		int const plain = isalnum(c) || c == '-' || c == '_' || c == '.';
+		size_t const need = plain ? 1 : 4;
+
+		if (used + need >= dst_size)
+			break;
+		if (plain)
+			dst[used] = c;
+		else
+			snprintf(dst + used, dst_size - used, "\\x%02x", c);
+		used += need;
+	}
+	dst[used] = '\0';
 }
 
 /* Check if an in6_addr exists in the rdnss list */

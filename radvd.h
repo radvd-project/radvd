@@ -392,6 +392,7 @@ ssize_t readn(int fd, void *buf, size_t count);
 ssize_t writen(int fd, const void *buf, size_t count);
 struct safe_buffer *new_safe_buffer(void);
 void addrtostr(struct in6_addr const *, char *, size_t);
+void nametostr(char const *, char *, size_t);
 void safe_buffer_free(struct safe_buffer *sb);
 struct safe_buffer_list *new_safe_buffer_list(void);
 void safe_buffer_list_free(struct safe_buffer_list *sbl);
