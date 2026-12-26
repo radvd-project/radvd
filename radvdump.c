@@ -405,8 +405,10 @@ static void print_ff(unsigned char *msg, int len, struct sockaddr_in6 *addr, int
 		switch (*opt_str) {
 		case ND_OPT_PREFIX_INFORMATION: {
 			struct nd_opt_prefix_info *pinfo = (struct nd_opt_prefix_info *)opt_str;
+			struct in6_addr pinfo_prefix;
+			memcpy(&pinfo_prefix, &pinfo->nd_opt_pi_prefix, sizeof(pinfo_prefix));
 
-			addrtostr(&pinfo->nd_opt_pi_prefix, prefix_str, sizeof(prefix_str));
+			addrtostr(&pinfo_prefix, prefix_str, sizeof(prefix_str));
 
 			printf("\n\tprefix %s/%d\n\t{\n", prefix_str, pinfo->nd_opt_pi_prefix_len);
 
