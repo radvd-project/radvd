@@ -365,8 +365,10 @@ static void process_ra(struct Interface *iface, unsigned char *msg, int len, str
 						continue;
 
 					if (!check_dnssl_presence(iface->AdvDNSSLList, suffix)) {
+						char suffix_str[4 * sizeof(suffix)];
+						nametostr(suffix, suffix_str, sizeof(suffix_str));
 						flog(LOG_WARNING,
-						     "DNSSL suffix %s received on %s from %s is not advertised by us", suffix,
+						     "DNSSL suffix %s received on %s from %s is not advertised by us", suffix_str,
 						     iface->props.name, addr_str);
 					}
 
