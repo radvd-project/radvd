@@ -79,6 +79,7 @@ sbin_PROGRAMS = \
 EXTRA_radvd_SOURCES = \
 	device-bsd44.c \
 	device-linux.c \
+	landlock-linux.c \
 	netlink.c \
 	netlink.h \
 	privsep-linux.c

@@ -28,6 +28,7 @@ radvd \- router advertisement daemon for IPv6
 .BI "[ \-f " facility " ]"
 .BI "[ \-t " chrootdir " ]"
 .BI "[ \-u " username " ]"
+.B "[ \-\-sandbox ]"
 
 .SH DESCRIPTION
 .B radvd
@@ -61,6 +62,21 @@ Test configuration and do startup tests and then exit.
 .TP
 .BR "\-n" , " \-\-nodaemon"
 Prevent the daemonizing.
+.TP
+.B "\-\-sandbox"
+Restrict both radvd processes with Landlock (Linux 5.13 and later) once
+start-up is done. The main process can then only read /proc/sys/net/ipv6
+and the time zone. The privileged helper can only write the per-interface
+settings under /proc/sys/net/ipv6, read files in the config file's
+directory, and remove the pid file when radvd exits. On SIGHUP the helper
+opens the config file and passes it to the main process, so a reload also
+works after the file was replaced by a new one. If the config file is a
+symbolic link, its target must stay in the same directory. To keep the
+helper away from the rest of /etc, put the config file in a directory of its
+own. Neither process can execute programs, write other files or make TCP
+connections, even as root. The config and pid files must be given as
+absolute paths, and neither may be directly in /. On kernels without
+Landlock a warning is logged and radvd runs as before.
 .TP
 .BR "\-d " debuglevel, " \-\-debug " debuglevel
 With this option you turn on debugging information. The debugging level is
