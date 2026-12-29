@@ -250,6 +250,8 @@ CONDITIONAL_SOURCES="device-${arch}.${OBJEXT} ${CONDITIONAL_SOURCES}"
 if test x${arch} = xlinux ; then
 	CONDITIONAL_SOURCES="privsep-${arch}.${OBJEXT} ${CONDITIONAL_SOURCES}"
 	AC_DEFINE(USE_PRIVSEP, 1, [Use privsep])
+	CONDITIONAL_SOURCES="landlock-${arch}.${OBJEXT} ${CONDITIONAL_SOURCES}"
+	AC_DEFINE(USE_LANDLOCK, 1, [Use the Landlock sandbox])
 fi
 AC_DEFINE([CONTACT_EMAIL],["https://github.com/radvd-project/radvd/issues"],[Where to report problems, features etc.])
 AC_SUBST(CONDITIONAL_SOURCES)

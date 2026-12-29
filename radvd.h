@@ -319,6 +319,7 @@ struct nd_opt_nat64prefix_info {
 
 /* gram.y */
 struct Interface *readin_config(char const *fname);
+struct Interface *readin_config_file(FILE *in, char const *fname);
 
 /* radvd.c */
 
@@ -404,8 +405,13 @@ int privsep_interface_curhlim(const char *iface, uint32_t hlim);
 int privsep_interface_linkmtu(const char *iface, uint32_t mtu);
 int privsep_interface_reachtime(const char *iface, uint32_t rtime);
 int privsep_interface_retranstimer(const char *iface, uint32_t rettimer);
-void privsep_init(int);
+void privsep_init(int, char const *conf_path, char const *pid_path);
+int privsep_open_config(void);
 void privsep_set_write_fd(int);
+
+/* landlock-linux.c */
+int sandbox_main(void);
+int sandbox_privsep(char const *conf_path, char const *pid_path);
 
 /*
  * compat hacks in case libc and kernel get out of sync:

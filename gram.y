@@ -1493,8 +1493,13 @@ static void cleanup(void)
 
 struct Interface * readin_config(char const *path)
 {
+	return readin_config_file(fopen(path, "r"), path);
+}
+
+/* Parse an already opened config file (closed here); @path is for messages. */
+struct Interface * readin_config_file(FILE *in, char const *path)
+{
 	IfaceList = 0;
-	FILE * in = fopen(path, "r");
 	if (in) {
 		filename = path;
 		num_lines = 1;

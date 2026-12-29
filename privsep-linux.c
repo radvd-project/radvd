@@ -25,6 +25,10 @@ static void privsep_read_loop(void);
 /* For reading or writing, depending on process */
 static int pfd = -1;
 
+/* Config file the privileged child opens for the main process on reload
+ * (--sandbox only, see privsep_open_config()). NULL if not enabled. */
+static char const *config_path = NULL;
+
 void privsep_set_write_fd(int fd) { pfd = fd; }
 
 /* Command types */
@@ -33,6 +37,7 @@ enum privsep_type {
 	SET_INTERFACE_CURHLIM,
 	SET_INTERFACE_REACHTIME,
 	SET_INTERFACE_RETRANSTIMER,
+	OPEN_CONFIG,
 };
 
 /* Command sent over pipe is a fixed size binary structure. */
@@ -41,6 +46,44 @@ struct privsep_command {
 	char iface[IFNAMSIZ];
 	uint32_t val;
 };
+
+/*
+ * Open the config file and pass the descriptor back over the socket, with
+ * the errno value (0 on success) as payload. The path is the one radvd was
+ * started with; the main process cannot choose it.
+ */
+static void privsep_send_config(void)
+{
+	int err = 0;
+	int fd = open(config_path, O_RDONLY | O_CLOEXEC | O_NOCTTY);
+	if (fd < 0)
+		err = errno;
+
+	struct iovec iov = {.iov_base = &err, .iov_len = sizeof(err)};
+	union {
+		char buf[CMSG_SPACE(sizeof(int))];
+		struct cmsghdr align;
+	} ctl;
+	struct msghdr msg;
+	memset(&msg, 0, sizeof(msg));
+	memset(&ctl, 0, sizeof(ctl));
+	msg.msg_iov = &iov;
+	msg.msg_iovlen = 1;
+	if (fd >= 0) {
+		msg.msg_control = ctl.buf;
+		msg.msg_controllen = sizeof(ctl.buf);
+		struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg);
+		cmsg->cmsg_level = SOL_SOCKET;
+		cmsg->cmsg_type = SCM_RIGHTS;
+		cmsg->cmsg_len = CMSG_LEN(sizeof(int));
+		memcpy(CMSG_DATA(cmsg), &fd, sizeof(int));
+	}
+
+	if (sendmsg(pfd, &msg, MSG_NOSIGNAL) < 0)
+		flog(LOG_ERR, "(privsep) can't send config file descriptor: %s", strerror(errno));
+	if (fd >= 0)
+		close(fd);
+}
 
 /* Privileged read loop */
 static void privsep_read_loop(void)
@@ -108,6 +151,11 @@ static void privsep_read_loop(void)
 					  cmd.val / 1000 * USER_HZ); /* XXX user_hz */
 			break;
 
+		case OPEN_CONFIG:
+			if (config_path)
+				privsep_send_config();
+			break;
+
 		default:
 			/* Bad command */
 			break;
@@ -115,12 +163,32 @@ static void privsep_read_loop(void)
 	}
 }
 
-void privsep_init(int fd)
+/*
+ * With --sandbox the main process can't remove its pid file, so the child
+ * does it once the main process has gone, if the file still names it.
+ */
+static void privsep_remove_pid_file(char const *pid_path, pid_t main_pid)
+{
+	FILE *fp = fopen(pid_path, "r");
+	if (!fp)
+		return;
+	long pid = -1;
+	int rc = fscanf(fp, "%ld", &pid);
+	fclose(fp);
+	if (rc == 1 && pid == main_pid && unlink(pid_path) == 0)
+		flog(LOG_INFO, "(privsep) removed %s", pid_path);
+}
+
+void privsep_init(int fd, char const *conf_path, char const *pid_path)
 {
 	/* This will be the privileged child */
+	pid_t main_pid = getppid();
 	pfd = fd;
+	config_path = conf_path;
 	privsep_read_loop();
 	close(pfd);
+	if (pid_path)
+		privsep_remove_pid_file(pid_path, main_pid);
 	flog(LOG_ERR, "Exiting, privsep_read_loop is complete.");
 }
 
@@ -172,6 +240,55 @@ int privsep_interface_retranstimer(const char *iface, uint32_t rettimer)
 	if (writen(pfd, &cmd, sizeof(cmd)) != sizeof(cmd))
 		return -1;
 	return 0;
+}
+
+/*
+ * Ask the privileged child for a descriptor of the config file. Used on
+ * SIGHUP with --sandbox, where the main process itself can't open it: the
+ * child can, even after the file was replaced by a rename. Returns the
+ * descriptor, or -1 with errno set.
+ */
+int privsep_open_config(void)
+{
+	struct privsep_command cmd;
+	memset(&cmd, 0, sizeof(cmd));
+	cmd.type = OPEN_CONFIG;
+	if (writen(pfd, &cmd, sizeof(cmd)) != sizeof(cmd))
+		return -1;
+
+	int err = 0;
+	struct iovec iov = {.iov_base = &err, .iov_len = sizeof(err)};
+	union {
+		char buf[CMSG_SPACE(sizeof(int))];
+		struct cmsghdr align;
+	} ctl;
+	struct msghdr msg;
+	memset(&msg, 0, sizeof(msg));
+	msg.msg_iov = &iov;
+	msg.msg_iovlen = 1;
+	msg.msg_control = ctl.buf;
+	msg.msg_controllen = sizeof(ctl.buf);
+
+	ssize_t n;
+	do {
+		n = recvmsg(pfd, &msg, MSG_CMSG_CLOEXEC);
+	} while (n < 0 && errno == EINTR);
+	if (n != sizeof(err)) {
+		if (n >= 0)
+			errno = EPIPE;
+		return -1;
+	}
+
+	int fd = -1;
+	for (struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg); cmsg; cmsg = CMSG_NXTHDR(&msg, cmsg)) {
+		if (cmsg->cmsg_level == SOL_SOCKET && cmsg->cmsg_type == SCM_RIGHTS && cmsg->cmsg_len == CMSG_LEN(sizeof(int)))
+			memcpy(&fd, CMSG_DATA(cmsg), sizeof(int));
+	}
+	if (fd < 0) {
+		errno = err ? err : EPROTO;
+		return -1;
+	}
+	return fd;
 }
 
 /* note: also called from the root context */

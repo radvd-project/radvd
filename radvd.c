@@ -26,6 +26,9 @@
 #include <poll.h>
 #include <sys/file.h>
 
+/* long-only options */
+#define OPT_SANDBOX 256
+
 #ifdef HAVE_GETOPT_LONG
 
 /* clang-format off */
@@ -43,6 +46,7 @@ static char usage_str[] = {
 "  -p, --pidfile=PATH      Set the pid file.\n"
 "  -t, --chrootdir=PATH    Chroot to the specified path.\n"
 "  -u, --username=USER     Switch to the specified user.\n"
+"      --sandbox           Restrict radvd with Landlock (Linux only).\n"
 "  -v, --version           Print the version and quit.\n"
 };
 
@@ -57,6 +61,7 @@ static struct option prog_opt[] = {
 	{"logmethod", 1, 0, 'm'},
 	{"nodaemon", 0, 0, 'n'},
 	{"pidfile", 1, 0, 'p'},
+	{"sandbox", 0, 0, OPT_SANDBOX},
 	{"username", 1, 0, 'u'},
 	{"version", 0, 0, 'v'},
 	{NULL, 0, 0, 0}
@@ -77,6 +82,12 @@ static volatile int sighup_received = 0;
 static volatile int sigint_received = 0;
 static volatile int sigterm_received = 0;
 static volatile int sigusr1_received = 0;
+
+#ifdef USE_LANDLOCK
+/* With --sandbox the main process can't open the config file itself on
+ * reload; the privsep child opens it and passes the descriptor over. */
+static int config_via_privsep = 0;
+#endif
 
 static int check_conffile_perm(const char *, const char *);
 static int open_and_lock_pid_file(char const *daemon_pid_file_ident);
@@ -188,6 +199,7 @@ int main(int argc, char *argv[])
 	char *chrootdir = NULL;
 	int configtest = 0;
 	int daemonize = 1;
+	int sandbox = 0;
 
 	char const *pname = ((pname = strrchr(argv[0], '/')) != NULL) ? pname + 1 : argv[0];
 
@@ -254,6 +266,14 @@ int main(int argc, char *argv[])
 		case 'n':
 			daemonize = 0;
 			break;
+		case OPT_SANDBOX:
+#ifdef USE_LANDLOCK
+			sandbox = 1;
+#else
+			fprintf(stderr, "%s: --sandbox is only supported on Linux\n", pname);
+			exit(1);
+#endif
+			break;
 		case 'h':
 			usage(pname);
 #ifdef HAVE_GETOPT_LONG
@@ -264,6 +284,13 @@ int main(int argc, char *argv[])
 		case '?':
 			exit(1);
 		}
+	}
+
+	/* The sandboxed privsep helper gets access to the config and pid
+	 * files' directories, which must not depend on the working directory. */
+	if (sandbox && (conf_path[0] != '/' || daemon_pid_file_ident[0] != '/')) {
+		fprintf(stderr, "%s: --sandbox needs absolute config and pid file paths\n", pname);
+		exit(1);
 	}
 
 	/* TODO: Seems like this chroot'ing should happen *after* daemonizing for
@@ -385,7 +412,9 @@ int main(int argc, char *argv[])
 
 		int pipefds[2];
 
-		if (pipe(pipefds) != 0) {
+		/* A socket rather than a pipe, so the child can pass the config
+		 * file descriptor back with --sandbox. */
+		if (socketpair(AF_UNIX, SOCK_STREAM, 0, pipefds) != 0) {
 			flog(LOG_ERR, "Couldn't create privsep pipe.");
 			return -1;
 		}
@@ -411,7 +440,13 @@ int main(int argc, char *argv[])
 
 			close(pipefds[1]);
 
-			privsep_init(pipefds[0]);
+#ifdef USE_LANDLOCK
+			if (sandbox && sandbox_privsep(conf_path, daemon_pid_file_ident) < 0) {
+				flog(LOG_ERR, "exiting, unable to sandbox the privsep helper");
+				_exit(1);
+			}
+#endif
+			privsep_init(pipefds[0], sandbox ? conf_path : NULL, sandbox ? daemon_pid_file_ident : NULL);
 			_exit(0);
 		}
 
@@ -433,6 +468,15 @@ int main(int argc, char *argv[])
 	}
 
 	setup_ifaces(sock, ifaces);
+#ifdef USE_LANDLOCK
+	if (sandbox) {
+		if (sandbox_main() < 0) {
+			flog(LOG_ERR, "exiting, unable to sandbox radvd");
+			exit(1);
+		}
+		config_via_privsep = 1;
+	}
+#endif
 	ifaces = main_loop(sock, ifaces, conf_path);
 	stop_adverts(sock, ifaces);
 	cleanup_ifaces(sock, ifaces);
@@ -807,7 +851,18 @@ static struct Interface *reload_config(int sock, struct Interface *ifaces, char 
 	flog(LOG_INFO, "attempting to reread config file");
 
 	/* reread config file */
-	ifaces = readin_config(conf_path);
+#ifdef USE_LANDLOCK
+	if (config_via_privsep) {
+		int fd = privsep_open_config();
+		if (fd < 0)
+			flog(LOG_ERR, "can't open %s: %s", conf_path, strerror(errno));
+		FILE *in = fd < 0 ? NULL : fdopen(fd, "r");
+		if (fd >= 0 && !in)
+			close(fd);
+		ifaces = readin_config_file(in, conf_path);
+	} else
+#endif
+		ifaces = readin_config(conf_path);
 	if (!ifaces) {
 		flog(LOG_ERR, "exiting, failed to read config file");
 		exit(1);
