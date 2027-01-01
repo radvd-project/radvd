@@ -42,6 +42,10 @@ ProtectHome=yes
 # Ensures that the service process and all its children can never gain new privileges
 NoNewPrivileges=yes
 
+# radvd needs IPv6 and netlink sockets, an IPv4 socket for Base6to4Interface, and a Unix
+# socket for syslog.
+RestrictAddressFamilies=AF_INET6 AF_INET AF_NETLINK AF_UNIX
+
 [Install]
 WantedBy=multi-user.target
 
