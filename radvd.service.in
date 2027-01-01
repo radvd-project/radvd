@@ -59,6 +59,8 @@ ProtectHostname=yes
 # No namespaces, except the two that "ip netns exec" uses.
 RestrictNamespaces=net mnt
 
+MemoryDenyWriteExecute=yes
+
 [Install]
 WantedBy=multi-user.target
 
