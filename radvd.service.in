@@ -49,6 +49,13 @@ RestrictAddressFamilies=AF_INET6 AF_INET AF_NETLINK AF_UNIX
 # Only system calls of the native architecture, so that the settings here cover all of them.
 SystemCallArchitectures=native
 
+# Protect the parts of the kernel that radvd does not use. ProtectKernelTunables= must stay off,
+# radvd writes AdvLinkMTU and other values to /proc/sys/net/ipv6.
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+
 [Install]
 WantedBy=multi-user.target
 
