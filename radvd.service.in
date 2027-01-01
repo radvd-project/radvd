@@ -46,6 +46,9 @@ NoNewPrivileges=yes
 # socket for syslog.
 RestrictAddressFamilies=AF_INET6 AF_INET AF_NETLINK AF_UNIX
 
+# Only system calls of the native architecture, so that the settings here cover all of them.
+SystemCallArchitectures=native
+
 [Install]
 WantedBy=multi-user.target
 
