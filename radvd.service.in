@@ -61,6 +61,10 @@ RestrictNamespaces=net mnt
 
 MemoryDenyWriteExecute=yes
 
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
 [Install]
 WantedBy=multi-user.target
 
