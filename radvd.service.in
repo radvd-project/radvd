@@ -56,6 +56,9 @@ ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectHostname=yes
 
+# No namespaces, except the two that "ip netns exec" uses.
+RestrictNamespaces=net mnt
+
 [Install]
 WantedBy=multi-user.target
 
